@@ -5,6 +5,7 @@ members = [
     "consumer",
     "core"
 ]
+resolver = "2"
 
 [workspace.package]
 edition = "2021"

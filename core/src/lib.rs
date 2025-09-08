@@ -21,3 +21,13 @@ impl QueueConsumer {
         Self { id }
     }
 }
+
+pub struct QueueProducer {
+    id: u64,
+}
+
+impl QueueProducer {
+    pub fn new(id: u64) -> Self {
+        Self { id }
+    }
+}

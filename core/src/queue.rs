@@ -1,4 +1,4 @@
-use crate::{QueueMessage, QueueConsumer};
+use crate::{QueueConsumer, QueueMessage, QueueProducer};
 use rusqlite::{params, Connection, Result};
 
 pub struct Queue {
@@ -13,36 +13,42 @@ impl Queue {
             "CREATE TABLE IF NOT EXISTS queue (
                 id INTEGER PRIMARY KEY,
                 payload BLOB NOT NULL,
-                most_recent_consumer INTEGER DEFAULT 0
+                producer INTEGER NOT NULL,
+                consumer INTEGER DEFAULT 0
             )",
+            [],
+        )?;
+
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_consumer ON queue (consumer)",
             [],
         )?;
 
         Ok(Self { conn })
     }
 
-    pub fn enqueue(&self, message: QueueMessage) -> Result<()> {
+    pub fn enqueue(&self, producer: &QueueProducer, message: QueueMessage) -> Result<()> {
         self.conn.execute(
-            "INSERT INTO queue (id, payload) VALUES (?1, ?2)",
-            params![message.id, message.payload],
+            "INSERT INTO queue (id, payload, producer) VALUES (?1, ?2, ?3)",
+            params![message.id, message.payload, producer.id],
         )?;
         Ok(())
     }
 
     pub fn dequeue(&self, consumer: &QueueConsumer) -> Result<Option<QueueMessage>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, payload FROM queue WHERE most_recent_consumer = 0 LIMIT 1",
+            "UPDATE queue
+         SET consumer = ?1
+         WHERE id = (
+             SELECT id FROM queue WHERE consumer = 0 LIMIT 1
+         )
+         RETURNING id, payload",
         )?;
-        let mut rows = stmt.query([])?;
+
+        let mut rows = stmt.query(params![consumer.id])?;
 
         if let Some(row) = rows.next()? {
             let message = QueueMessage::new(row.get(0)?, row.get(1)?);
-
-            self.conn.execute(
-                "UPDATE queue SET most_recent_consumer = ?1 WHERE id = ?2",
-                params![consumer.id, message.id],
-            )?;
-
             Ok(Some(message))
         } else {
             Ok(None)
@@ -53,13 +59,60 @@ impl Queue {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Instant;
 
     #[test]
-    fn test_enqueue() {
+    fn test_enqueue_then_dequeue() {
         let q = Queue::new().unwrap();
-        q.enqueue(QueueMessage { id: 1, payload: vec![1, 2, 3] }).unwrap();
-        let consumer = QueueConsumer { id: 1 };
-        let result = q.dequeue(&consumer).unwrap();
-        assert_eq!(result, Some(QueueMessage { id: 1, payload: vec![1, 2, 3] }));
+        let producer = QueueProducer::new(1);
+
+        let enqueue_start = Instant::now();
+        for i in 0..10000 {
+            let msg = QueueMessage::new(i, vec![i as u8; 10]);
+            q.enqueue(&producer, msg).unwrap();
+        }
+        let enqueue_duration = enqueue_start.elapsed();
+        println!("Enqueue time: {:?}", enqueue_duration);
+
+        let consumer = QueueConsumer::new(1);
+
+        let dequeue_start = Instant::now();
+        for i in 0..10000 {
+            let msg = q.dequeue(&consumer).unwrap().unwrap();
+            assert_eq!(msg.id, i);
+            assert_eq!(msg.payload, vec![i as u8; 10]);
+        }
+        let dequeue_duration = dequeue_start.elapsed();
+        println!("Dequeue time: {:?}", dequeue_duration);
+
+        assert!(q.dequeue(&consumer).unwrap().is_none());
+    }
+
+    #[test]
+    fn test_interleaved_enqueue_dequeue() {
+        let q = Queue::new().unwrap();
+        let producer = QueueProducer::new(1);
+        let consumer = QueueConsumer::new(1);
+        let total_messages = 100000;
+        let mut enqueued = 0;
+        let mut dequeued = 0;
+        let mut next_id = 0;
+        while dequeued < total_messages {
+            if enqueued < total_messages {
+                let msg = QueueMessage::new(next_id, vec![next_id as u8; 10]);
+                q.enqueue(&producer, msg).unwrap();
+                enqueued += 1;
+                next_id += 1;
+            }
+
+            if let Some(msg) = q.dequeue(&consumer).unwrap() {
+                assert_eq!(msg.id, dequeued);
+                assert_eq!(msg.payload, vec![dequeued as u8; 10]);
+                dequeued += 1;
+            }
+        }
+        assert_eq!(enqueued, dequeued);
+
+        assert!(q.dequeue(&consumer).unwrap().is_none());
     }
 }
