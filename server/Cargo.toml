@@ -3,10 +3,22 @@ name = "server"
 version = "0.1.0"
 edition = "2021"
 
-[lib]
 # Undecided whether a lib will be exposed here.
-path = "src/lib.rs"
+# [lib]
+# path = "src/lib.rs"
 
 [[bin]]
 name = "server"
 path = "src/main.rs"
+
+[dependencies]
+core = { path = "../core" }
+axum = "0.7"
+hyper = "0.14"
+tokio = { version = "1.0", features = ["full"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tower = "0.4"
+tower-http = { version = "0.5", features = ["cors"] }
+rusqlite = { version = "0.37.0", features = ["bundled"] }
+
