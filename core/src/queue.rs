@@ -28,15 +28,15 @@ impl Queue {
     }
 
     pub fn enqueue(&self, producer: &QueueProducer, message: QueueMessage) -> Result<()> {
-        self.conn.execute(
+        let mut stmt = self.conn.prepare_cached(
             "INSERT INTO queue (id, payload, producer) VALUES (?1, ?2, ?3)",
-            params![message.id, message.payload, producer.id],
         )?;
+        stmt.execute(params![message.id, message.payload, producer.id])?;
         Ok(())
     }
 
     pub fn dequeue(&self, consumer: &QueueConsumer) -> Result<Option<QueueMessage>> {
-        let mut stmt = self.conn.prepare(
+        let mut stmt = self.conn.prepare_cached(
             "UPDATE queue
          SET consumer = ?1
          WHERE id = (
@@ -67,7 +67,7 @@ mod tests {
         let producer = QueueProducer::new(1);
 
         let enqueue_start = Instant::now();
-        for i in 0..10000 {
+        for i in 0..100000 {
             let msg = QueueMessage::new(i, vec![i as u8; 10]);
             q.enqueue(&producer, msg).unwrap();
         }
@@ -77,7 +77,7 @@ mod tests {
         let consumer = QueueConsumer::new(1);
 
         let dequeue_start = Instant::now();
-        for i in 0..10000 {
+        for i in 0..100000 {
             let msg = q.dequeue(&consumer).unwrap().unwrap();
             assert_eq!(msg.id, i);
             assert_eq!(msg.payload, vec![i as u8; 10]);
