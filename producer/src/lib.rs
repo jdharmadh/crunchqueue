@@ -29,7 +29,7 @@ impl QueueProducer {
 
         // TODO: Handle errors and retries appropriately.
         if let Err(e) = client
-            .post(&self.config.destination_url)
+            .post(&format!("{}/enqueue", self.config.destination_url))
             .json(&payload)
             .send()
         {
