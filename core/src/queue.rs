@@ -28,9 +28,9 @@ impl Queue {
     }
 
     pub fn enqueue(&self, producer: &QueueProducer, message: QueueMessage) -> Result<()> {
-        let mut stmt = self.conn.prepare_cached(
-            "INSERT INTO queue (id, payload, producer) VALUES (?1, ?2, ?3)",
-        )?;
+        let mut stmt = self
+            .conn
+            .prepare_cached("INSERT INTO queue (id, payload, producer) VALUES (?1, ?2, ?3)")?;
         stmt.execute(params![message.id, message.payload, producer.id])?;
         Ok(())
     }
@@ -68,7 +68,8 @@ mod tests {
 
         let enqueue_start = Instant::now();
         for i in 0..100000 {
-            let msg = QueueMessage::new(i, vec![i as u8; 10]);
+            let payload = String::from_utf8(vec![i as u8; 10]).unwrap();
+            let msg = QueueMessage::new(i, payload);
             q.enqueue(&producer, msg).unwrap();
         }
         let enqueue_duration = enqueue_start.elapsed();
@@ -80,7 +81,7 @@ mod tests {
         for i in 0..100000 {
             let msg = q.dequeue(&consumer).unwrap().unwrap();
             assert_eq!(msg.id, i);
-            assert_eq!(msg.payload, vec![i as u8; 10]);
+            assert_eq!(msg.payload, String::from_utf8(vec![i as u8; 10]).unwrap());
         }
         let dequeue_duration = dequeue_start.elapsed();
         println!("Dequeue time: {:?}", dequeue_duration);
@@ -99,7 +100,8 @@ mod tests {
         let mut next_id = 0;
         while dequeued < total_messages {
             if enqueued < total_messages {
-                let msg = QueueMessage::new(next_id, vec![next_id as u8; 10]);
+                let payload = String::from_utf8(vec![next_id as u8; 10]).unwrap();
+                let msg = QueueMessage::new(next_id, payload);
                 q.enqueue(&producer, msg).unwrap();
                 enqueued += 1;
                 next_id += 1;
@@ -107,7 +109,10 @@ mod tests {
 
             if let Some(msg) = q.dequeue(&consumer).unwrap() {
                 assert_eq!(msg.id, dequeued);
-                assert_eq!(msg.payload, vec![dequeued as u8; 10]);
+                assert_eq!(
+                    msg.payload,
+                    String::from_utf8(vec![dequeued as u8; 10]).unwrap()
+                );
                 dequeued += 1;
             }
         }

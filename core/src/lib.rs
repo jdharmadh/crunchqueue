@@ -3,11 +3,11 @@ pub mod queue;
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub struct QueueMessage {
     pub id: u64,
-    pub payload: Vec<u8>,
+    pub payload: String,
 }
 
 impl QueueMessage {
-    pub fn new(id: u64, payload: Vec<u8>) -> Self {
+    pub fn new(id: u64, payload: String) -> Self {
         Self { id, payload }
     }
 }

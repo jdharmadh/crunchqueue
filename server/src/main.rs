@@ -1,22 +1,15 @@
 use axum::{
-    extract::Path,
-    http::StatusCode,
-    response::Json,
-    routing::post,
-    Router, 
-    Extension,
-    serve,
+    extract::Path, http::StatusCode, response::Json, routing::post, serve, Extension, Router,
 };
-use serde::{Serialize, Deserialize};
-use core::{queue::Queue, QueueMessage, QueueProducer, QueueConsumer};
+use core::{queue::Queue, QueueConsumer, QueueMessage, QueueProducer};
+use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
 use tower_http::cors::CorsLayer;
-
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct EnqueueRequest {
     id: u64,
-    payload: Vec<u8>,
+    payload: String,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -34,7 +27,7 @@ pub struct DequeueResponse {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct QueueMessageDto {
     id: u64,
-    payload: Vec<u8>,
+    payload: String,
 }
 
 impl From<QueueMessage> for QueueMessageDto {
@@ -48,13 +41,14 @@ impl From<QueueMessage> for QueueMessageDto {
 
 type SharedQueue = Arc<Mutex<Queue>>;
 
-
 async fn enqueue(
     Path(producer_id): Path<u64>,
     Extension(queue): Extension<SharedQueue>,
     Json(request): Json<EnqueueRequest>,
 ) -> Result<Json<EnqueueResponse>, StatusCode> {
-    let queue = queue.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let queue = queue
+        .lock()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let producer = QueueProducer::new(producer_id);
     let message = QueueMessage::new(request.id, request.payload);
 
@@ -74,7 +68,9 @@ async fn dequeue(
     Path(consumer_id): Path<u64>,
     Extension(queue): Extension<SharedQueue>,
 ) -> Result<Json<DequeueResponse>, StatusCode> {
-    let queue = queue.lock().map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let queue = queue
+        .lock()
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let consumer = QueueConsumer::new(consumer_id);
 
     match queue.dequeue(&consumer) {
@@ -106,7 +102,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("CrunchQueue server running on http://127.0.0.1:3000");
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:3000").await?;
-    serve(listener, app).await;
+    serve(listener, app).await?;
 
     Ok(())
 }
