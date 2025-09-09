@@ -1,4 +1,5 @@
 use axum::{http::StatusCode, response::Json, routing::post, serve, Extension, Router};
+use clap::Parser;
 use core::{queue::Queue, QueueConsumer, QueueMessage, QueueProducer};
 use serde::{Deserialize, Serialize};
 use std::sync::{Arc, Mutex};
@@ -91,8 +92,23 @@ async fn dequeue(
     }
 }
 
+#[derive(Parser, Debug)]
+#[command(author, version, about)]
+struct Args {
+    /// Address to bind the server to
+    #[arg(short, long)]
+    address: String,
+
+    /// Port to bind the server to
+    #[arg(short, long)]
+    port: u16,
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let args = Args::parse();
+    let bind_address = format!("{}:{}", args.address, args.port);
+
     let queue = Arc::new(Mutex::new(Queue::new()?));
 
     let app = Router::new()
@@ -101,9 +117,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .layer(CorsLayer::permissive())
         .layer(Extension(queue));
 
-    println!("CrunchQueue server running on http://127.0.0.1:3000");
+    println!("CrunchQueue server running on http://{}", bind_address);
 
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:3000").await?;
+    let listener = tokio::net::TcpListener::bind(&bind_address).await?;
     serve(listener, app).await?;
 
     Ok(())
